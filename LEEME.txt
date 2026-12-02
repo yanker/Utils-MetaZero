@@ -1,0 +1,17 @@
+MetaZero — Limpieza de metadatos
+
+Aplicación portable para Windows 10 y 11. No requiere instalación ni conexión a Internet.
+Ejecute MetaZero.exe. Seleccione un fichero o arrástrelo a la ventana.
+
+Formatos limpiables habilitados: PDF, JPEG/JPG, PNG, WebP, DOC, XLS, PPT,
+DOCX, XLSX y PPTX. Otros tipos muestran información básica del sistema de archivos.
+
+MetaZero usa ExifTool para consultar y limpiar metadatos. Los archivos se procesan
+localmente y la copia limpia se guarda donde usted elija. El original se conserva.
+
+AVISO PDF: las revisiones incrementales antiguas pueden seguir siendo recuperables.
+En Office, los datos escritos dentro del contenido o comentarios no se eliminan
+necesariamente al limpiar las propiedades del documento.
+
+ExifTool es software de terceros, con licencias GPL o Artistic. Consulte sus avisos
+en tools\exiftool\exiftool_files. MetaZero se publica bajo licencia MIT.
