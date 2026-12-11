@@ -28,9 +28,11 @@ La lista refleja los formatos habilitados por MetaZero; ExifTool reconoce otros 
 ## Descargar y usar
 
 1. Descarga `MetaZero-portable.zip` desde la [página del proyecto](https://yanker.github.io/Utils-MetaZero/).
-2. Descomprime el ZIP en una carpeta local o en una memoria USB. No ejecutes MetaZero directamente dentro del ZIP.
-3. Abre `MetaZero.exe`, selecciona o arrastra un archivo y revisa la información.
-4. Pulsa **Crear copia sin metadatos** y elige dónde guardar el resultado.
+2. Si Windows marca el ZIP como bloqueado, haz clic derecho sobre él, abre **Propiedades** y selecciona **Desbloquear** antes de descomprimirlo.
+3. Como el ejecutable no está firmado digitalmente, Windows SmartScreen podría mostrar una advertencia. Si decides abrirlo, pulsa **Más información** y luego **Ejecutar de todas formas**. Puedes comprobar que el paquete coincide con el publicado comparando la huella SHA-256 de la página con `Get-FileHash .\MetaZero-portable.zip -Algorithm SHA256` en PowerShell.
+4. Descomprime el ZIP en una carpeta local o en una memoria USB. No ejecutes MetaZero directamente dentro del ZIP.
+5. Abre `MetaZero.exe`, selecciona o arrastra un archivo y revisa la información.
+6. Pulsa **Crear copia sin metadatos** y elige dónde guardar el resultado.
 
 El paquete incluye MetaZero, ExifTool y los archivos necesarios para ejecutarlo. No requiere instalar ExifTool por separado ni conexión a Internet.
 
