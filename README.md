@@ -7,8 +7,9 @@
 ## Funciones
 
 - Interfaz en español con selector de archivos y arrastrar y soltar.
-- Muestra los metadatos disponibles mediante ExifTool.
-- Crea una copia limpia; nunca sobrescribe el archivo original.
+- Muestra los metadatos detectados que se pueden eliminar mediante ExifTool.
+- Permite elegir etiqueta por etiqueta qué eliminar; todo aparece seleccionado por defecto.
+- Crea una copia con la selección aplicada; nunca sobrescribe el archivo original.
 - Funciona sin instalación y no envía archivos ni metadatos a Internet.
 - Diseñada para Windows 10 y 11.
 

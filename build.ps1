@@ -13,7 +13,7 @@ if (Test-Path $out) {
     Remove-Item -LiteralPath $resolvedOut -Recurse -Force
 }
 New-Item -ItemType Directory -Force $out | Out-Null
-& $csc /nologo /target:winexe /out:"$out\MetaZero.exe" /optimize+ /codepage:65001 /reference:System.dll /reference:System.Core.dll /reference:System.Drawing.dll /reference:System.Windows.Forms.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll (Join-Path $root 'src\Program.cs')
+& $csc /nologo /target:winexe /out:"$out\MetaZero.exe" /optimize+ /codepage:65001 /reference:System.dll /reference:System.Core.dll /reference:System.Drawing.dll /reference:System.Windows.Forms.dll /reference:System.Web.Extensions.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll (Join-Path $root 'src\Program.cs')
 if ($LASTEXITCODE -ne 0) { throw 'Error al compilar MetaZero.' }
 Copy-Item (Join-Path $root 'LEEME.txt') $out -Force
 Copy-Item (Join-Path $root 'LICENSE') $out -Force

@@ -8,6 +8,8 @@ DOCX, XLSX y PPTX. Otros tipos muestran información básica del sistema de arch
 
 MetaZero usa ExifTool para consultar y limpiar metadatos. Los archivos se procesan
 localmente y la copia limpia se guarda donde usted elija. El original se conserva.
+Las etiquetas eliminables aparecen seleccionadas por defecto; desmarque las que
+desea conservar. Puede seleccionar o deseleccionar todas con los botones superiores.
 
 AVISO PDF: las revisiones incrementales antiguas pueden seguir siendo recuperables.
 En Office, los datos escritos dentro del contenido o comentarios no se eliminan

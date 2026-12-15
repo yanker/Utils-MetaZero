@@ -1,4 +1,4 @@
 dist/
 *.user
 *.suo
-out-test.exe
+out-test*.exe

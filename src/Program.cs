@@ -1,10 +1,13 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Windows.Forms;
+using System.Web.Script.Serialization;
 
 namespace MetaZero
 {
@@ -17,7 +20,8 @@ namespace MetaZero
     {
         string selected;
         readonly Label fileLabel = new Label();
-        readonly TextBox details = new TextBox();
+        readonly CheckedListBox metadataList = new CheckedListBox();
+        readonly Label status = new Label();
         readonly Button clean = new Button();
         public MainForm()
         {
@@ -29,18 +33,35 @@ namespace MetaZero
             fileLabel.Text = "Arrastra aquí un fichero o selecciónalo"; fileLabel.Location = new Point(220, 111); fileLabel.Size = new Size(550, 34); fileLabel.AutoEllipsis = true; fileLabel.AllowDrop = true;
             fileLabel.DragEnter += (s,e) => { if (e.Data.GetDataPresent(DataFormats.FileDrop)) e.Effect = DragDropEffects.Copy; };
             fileLabel.DragDrop += (s,e) => { var a = (string[])e.Data.GetData(DataFormats.FileDrop); if (a.Length > 0 && File.Exists(a[0])) LoadFile(a[0]); }; Controls.Add(fileLabel);
-            details.Location = new Point(30, 165); details.Size = new Size(740, 350); details.Multiline = true; details.ReadOnly = true; details.ScrollBars = ScrollBars.Vertical; details.Font = new Font("Consolas", 10F); details.BackColor = Color.White; Controls.Add(details);
+            var listTitle = new Label { Text = "Metadatos detectados · marca los que quieras eliminar", Location = new Point(30, 162), Size = new Size(510, 25), AutoSize = false, Font = new Font("Segoe UI", 10F, FontStyle.Bold) }; Controls.Add(listTitle);
+            var selectAll = new Button { Text = "Seleccionar todo", Location = new Point(550, 158), Size = new Size(125, 31) }; selectAll.Click += (s,e) => SetAll(true); Controls.Add(selectAll);
+            var selectNone = new Button { Text = "Deseleccionar", Location = new Point(680, 158), Size = new Size(105, 31) }; selectNone.Click += (s,e) => SetAll(false); Controls.Add(selectNone);
+            metadataList.Location = new Point(30, 198); metadataList.Size = new Size(755, 300); metadataList.CheckOnClick = true; metadataList.IntegralHeight = false; metadataList.Font = new Font("Segoe UI", 9.5F); metadataList.HorizontalScrollbar = true; Controls.Add(metadataList);
+            status.Location = new Point(30, 502); status.Size = new Size(755, 23); status.AutoEllipsis = true; status.ForeColor = Color.FromArgb(90,105,118); Controls.Add(status);
             clean.Text = "Crear copia sin metadatos"; clean.Location = new Point(30, 530); clean.Size = new Size(230, 44); clean.Enabled = false; clean.BackColor = Color.FromArgb(24, 111, 152); clean.ForeColor = Color.White; clean.FlatStyle = FlatStyle.Flat; clean.Click += (s,e) => CleanFile(); Controls.Add(clean);
             var note = new Label { Text = "El original nunca se modifica. Incluye JPEG, PNG, WebP, PDF y documentos Office (DOC/DOCX, XLS/XLSX, PPT/PPTX).", Location = new Point(275, 532), Size = new Size(490, 48), ForeColor = Color.FromArgb(90,105,118) }; Controls.Add(note);
         }
         void Pick() { using (var d = new OpenFileDialog { Title = "Seleccionar fichero", Filter = "Todos los ficheros|*.*" }) if (d.ShowDialog() == DialogResult.OK) LoadFile(d.FileName); }
-        void LoadFile(string path) { selected = path; fileLabel.Text = path; details.Text = Metadata.Read(path); clean.Enabled = Metadata.Supported(path); }
+        void SetAll(bool value) { for (int i=0;i<metadataList.Items.Count;i++) metadataList.SetItemChecked(i,value); }
+        void LoadFile(string path)
+        {
+            selected = path; fileLabel.Text = path; metadataList.Items.Clear(); status.Text = "Leyendo metadatos…"; clean.Enabled = false;
+            try {
+                if (!Metadata.Supported(path)) { status.Text = "Formato no compatible o falta ExifTool; limpieza no disponible."; return; }
+                var f=new FileInfo(path); status.Text=f.Name+" · "+f.Length.ToString("N0")+" bytes · "+f.LastWriteTime.ToString("yyyy-MM-dd HH:mm:ss");
+                var tags=Metadata.ReadTags(path);
+                foreach(var tag in tags) metadataList.Items.Add(tag,true);
+                if(tags.Count==0) status.Text += " · No se detectaron metadatos para eliminar.";
+                if(Path.GetExtension(path).Equals(".pdf",StringComparison.OrdinalIgnoreCase)) status.Text += " · PDF: revisiones anteriores podrían conservar datos.";
+                clean.Enabled=tags.Count>0;
+            } catch(Exception ex) { status.Text="No se pudieron leer los metadatos: "+ex.Message; }
+        }
         void CleanFile()
         {
             using (var d = new SaveFileDialog { FileName = Path.GetFileNameWithoutExtension(selected) + "_limpio" + Path.GetExtension(selected), InitialDirectory = Path.GetDirectoryName(selected), Filter = "Todos los ficheros|*.*", OverwritePrompt = true })
             {
                 if (d.ShowDialog() != DialogResult.OK) return;
-                try { Metadata.Sanitize(selected, d.FileName); MessageBox.Show("Copia limpia creada. El fichero original se ha conservado.", "MetaZero", MessageBoxButtons.OK, MessageBoxIcon.Information); LoadFile(d.FileName); }
+                try { var chosen=metadataList.CheckedItems.Cast<MetadataTag>().ToList(); if(chosen.Count==0){MessageBox.Show("Marca al menos un metadato que quieras eliminar.","MetaZero",MessageBoxButtons.OK,MessageBoxIcon.Information);return;} Metadata.Sanitize(selected, d.FileName, chosen); MessageBox.Show("Copia creada con los metadatos seleccionados eliminados. El original se ha conservado.", "MetaZero", MessageBoxButtons.OK, MessageBoxIcon.Information); LoadFile(d.FileName); }
                 catch (Exception ex) { if (File.Exists(d.FileName)) File.Delete(d.FileName); MessageBox.Show("No se pudo limpiar el fichero:\r\n" + ex.Message, "MetaZero", MessageBoxButtons.OK, MessageBoxIcon.Error); }
             }
         }
@@ -50,46 +71,66 @@ namespace MetaZero
     {
         static string Ext(string p) { return Path.GetExtension(p).ToLowerInvariant(); }
         static readonly string[] SupportedExtensions = { ".jpg", ".jpeg", ".png", ".webp", ".pdf", ".doc", ".xls", ".ppt", ".docx", ".xlsx", ".pptx" };
+        static HashSet<string> writableTags;
         public static bool Supported(string p) { return SupportedExtensions.Contains(Ext(p)) && File.Exists(ExifTool); }
         static string ExifTool { get { return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "tools", "exiftool", "exiftool.exe"); } }
-        public static string Read(string p)
+        public static List<MetadataTag> ReadTags(string p)
         {
-            var f = new FileInfo(p); var sb = new StringBuilder(); sb.AppendLine("INFORMACIÓN DEL FICHERO"); sb.AppendLine("Nombre: " + f.Name); sb.AppendLine("Tipo: " + (f.Extension == "" ? "Sin extensión" : f.Extension)); sb.AppendLine("Tamaño: " + f.Length.ToString("N0") + " bytes"); sb.AppendLine("Creado: " + f.CreationTime.ToString("yyyy-MM-dd HH:mm:ss")); sb.AppendLine("Modificado: " + f.LastWriteTime.ToString("yyyy-MM-dd HH:mm:ss")); sb.AppendLine("\r\nMETADATOS DETECTADOS");
-            if (SupportedExtensions.Contains(Ext(p)) && File.Exists(ExifTool)) { try { sb.AppendLine(RunExifTool("-a -G1 -s", p)); } catch (Exception ex) { sb.AppendLine("No se pudieron leer todos los metadatos: " + ex.Message); } if (Ext(p)==".pdf") sb.AppendLine("\r\nAviso PDF: la limpieza de metadatos no garantiza el borrado irrecuperable de revisiones anteriores incrustadas."); return sb.ToString(); }
-            try {
-                if (Ext(p)==".jpg" || Ext(p)==".jpeg") { var b=File.ReadAllBytes(p); bool found=false; for(int i=2;i+4<b.Length;i++){ if(b[i]!=0xFF) continue; int m=b[i+1]; if(m==0xDA||m==0xD9) break; int n=(b[i+2]<<8)|b[i+3]; if(n<2||i+2+n>b.Length) break; if(m==0xE1){ sb.AppendLine("Segmento APP1 (EXIF/XMP): presente, " + n + " bytes"); found=true; } i+=1+n; } if(!found) sb.AppendLine("No se detectaron segmentos EXIF/XMP APP1."); }
-                else if(Ext(p)==".png") { using(var fs=File.OpenRead(p)){ fs.Position=8; byte[] h=new byte[8]; while(fs.Read(h,0,8)==8){uint n=ReadU32(h,0); string t=Encoding.ASCII.GetString(h,4,4); if(t=="tEXt"||t=="zTXt"||t=="iTXt") sb.AppendLine(t+" (texto): "+n+" bytes"); if(n>64*1024*1024||t=="IEND")break; fs.Seek(n+4,SeekOrigin.Current); } } sb.AppendLine("Los bloques de texto XMP/EXIF se eliminan al crear la copia limpia."); }
-                else if(new[]{".docx",".xlsx",".pptx"}.Contains(Ext(p))) { using(var z=ZipFile.OpenRead(p)){foreach(var e in z.Entries.Where(x=>x.FullName.StartsWith("docProps/",StringComparison.OrdinalIgnoreCase))) sb.AppendLine("Propiedad Office: "+e.FullName+" ("+e.Length+" bytes)");} }
-                else sb.AppendLine("Este formato solo muestra propiedades básicas de Windows; limpieza no disponible.");
-            } catch(Exception ex){sb.AppendLine("No se pudieron leer todos los metadatos: "+ex.Message);}
-            if(!Supported(p)) sb.AppendLine("\r\nFormato no compatible o falta la herramienta integrada ExifTool. El original permanece intacto."); return sb.ToString();
+            string json=RunExifTool(new[]{"-j","-G1","-s","-a"},p);
+            var serializer=new JavaScriptSerializer(); serializer.MaxJsonLength=16*1024*1024;
+            var rows=serializer.DeserializeObject(json) as object[]; var result=new List<MetadataTag>(); if(rows==null||rows.Length==0)return result;
+            var dict=rows[0] as Dictionary<string,object>; if(dict==null)return result;
+            var writable=GetWritableTags();
+            foreach(var pair in dict) {
+                if(pair.Key=="SourceFile"||pair.Key=="FileName"||pair.Key=="Directory"||pair.Key=="FileSize")continue;
+                int colon=pair.Key.IndexOf(':'); if(colon<1||colon==pair.Key.Length-1)continue;
+                string group=pair.Key.Substring(0,colon), tag=pair.Key.Substring(colon+1);
+                if(!Regex.IsMatch(group,"^[A-Za-z0-9_-]+$")||!Regex.IsMatch(tag,"^[A-Za-z0-9_-]+$")||!writable.Contains(tag))continue;
+                string value=FormatValue(pair.Value); result.Add(new MetadataTag(group,tag,value));
+            }
+            return result.OrderBy(x=>x.Group,StringComparer.OrdinalIgnoreCase).ThenBy(x=>x.Tag,StringComparer.OrdinalIgnoreCase).ToList();
         }
-        static uint ReadU32(byte[] b,int i){return ((uint)b[i]<<24)|((uint)b[i+1]<<16)|((uint)b[i+2]<<8)|b[i+3];}
-        public static void Sanitize(string input,string output)
+        static HashSet<string> GetWritableTags()
+        {
+            if(writableTags!=null)return writableTags;
+            string text=RunExifTool(new[]{"-listw","-s"},null);
+            var words=Regex.Split(text,"\\s+").Where(x=>!String.IsNullOrWhiteSpace(x)).ToList();
+            writableTags=new HashSet<string>(words.Skip(2),StringComparer.OrdinalIgnoreCase); return writableTags;
+        }
+        static string FormatValue(object value)
+        {
+            if(value==null)return "(vacío)";
+            var list=value as object[]; if(list!=null)return String.Join("; ",list.Select(FormatValue));
+            string s=Convert.ToString(value,System.Globalization.CultureInfo.InvariantCulture); if(String.IsNullOrWhiteSpace(s))return "(vacío)";
+            return s.Length>140?s.Substring(0,137)+"…":s;
+        }
+        public static void Sanitize(string input,string output,IList<MetadataTag> tags)
         {
             if(String.Equals(Path.GetFullPath(input),Path.GetFullPath(output),StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Elige un destino distinto del original.");
             if (!Supported(input)) throw new NotSupportedException("Formato no compatible o falta ExifTool en tools\\exiftool.");
-            var temp = output + ".metazero-tmp";
-            try { RunExifTool("-all= -o", temp, input); if (!File.Exists(temp)) throw new IOException("ExifTool no generó el fichero limpio."); File.Move(temp, output); }
+            if(tags==null||tags.Count==0)throw new InvalidOperationException("Selecciona al menos un metadato para eliminar.");
+            var temp = Path.Combine(Path.GetDirectoryName(output),Path.GetFileNameWithoutExtension(output)+".metazero-"+Guid.NewGuid().ToString("N")+Path.GetExtension(input));
+            try { var args=new List<string>{"-o",temp}; args.AddRange(tags.Select(t=>"-"+t.Group+":"+t.Tag+"=")); RunExifTool(args,input); if (!File.Exists(temp)) throw new IOException("ExifTool no generó el fichero limpio."); if(File.Exists(output))File.Delete(output); File.Move(temp, output); }
             finally { if (File.Exists(temp)) File.Delete(temp); }
         }
-        static string QuoteArg(string value) { return "\"" + value.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\""; }
-        static string RunExifTool(string options, string path) { return RunExifTool(options, null, path); }
-        static string RunExifTool(string options, string output, string input)
+        static string QuoteArg(string value)
         {
-            var args = options + (output == null ? "" : " " + QuoteArg(output)) + " -- " + QuoteArg(input);
+            var b=new StringBuilder("\""); int slashes=0;
+            foreach(char c in value) { if(c=='\\'){slashes++;continue;} if(c=='\"'){b.Append('\\',slashes*2+1).Append('\"');slashes=0;continue;} if(slashes>0){b.Append('\\',slashes);slashes=0;} b.Append(c); }
+            if(slashes>0)b.Append('\\',slashes*2); return b.Append('"').ToString();
+        }
+        static string RunExifTool(IEnumerable<string> arguments,string input)
+        {
+            var args=String.Join(" ",arguments.Select(QuoteArg))+(input==null?"":" -- "+QuoteArg(input));
             var psi = new System.Diagnostics.ProcessStartInfo { FileName = ExifTool, Arguments = args, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = AppDomain.CurrentDomain.BaseDirectory };
             using (var proc = System.Diagnostics.Process.Start(psi)) { string stdout=proc.StandardOutput.ReadToEnd(); string stderr=proc.StandardError.ReadToEnd(); proc.WaitForExit(); if(proc.ExitCode!=0) throw new IOException(String.IsNullOrWhiteSpace(stderr) ? "ExifTool devolvió el código " + proc.ExitCode : stderr); return String.IsNullOrWhiteSpace(stdout) ? stderr : stdout; }
         }
-        static void CleanJpeg(string src,string dst)
-        {
-            byte[] b=File.ReadAllBytes(src); using(var o=File.Create(dst)){o.Write(b,0,2); int i=2; while(i<b.Length){ if(b[i]!=255){o.Write(b,i,b.Length-i);break;} int start=i; while(i<b.Length&&b[i]==255)i++; if(i>=b.Length)break; int m=b[i++]; if(m==0xDA){o.Write(b,start,b.Length-start);break;} if(m==0xD9){o.Write(b,start,b.Length-start);break;} if(m==0x01||(m>=0xD0&&m<=0xD7)){o.Write(b,start,i-start);continue;} if(i+1>=b.Length)break; int n=b[i]*256+b[i+1]; if(n<2||i+n>b.Length)throw new InvalidDataException("JPEG dañado o segmento inválido."); bool metadata=m==0xE1||m==0xED; if(!metadata)o.Write(b,start,n+2); i+=n; } }
-        }
-        static void CleanPng(string src,string dst)
-        {
-            using(var i=File.OpenRead(src))using(var o=File.Create(dst)){byte[] sig=new byte[8];i.Read(sig,0,8);o.Write(sig,0,8);byte[] h=new byte[8];while(i.Read(h,0,8)==8){uint n=ReadU32(h,0);string t=Encoding.ASCII.GetString(h,4,4);if(n>128*1024*1024)throw new InvalidDataException("Bloque PNG demasiado grande.");byte[] data=new byte[n];ReadExact(i,data);byte[] crc=new byte[4];ReadExact(i,crc);bool text=t=="tEXt"||t=="zTXt"||t=="iTXt";if(!text){o.Write(h,0,8);o.Write(data,0,data.Length);o.Write(crc,0,4);}if(t=="IEND")break;}}
-        }
-        static void ReadExact(Stream s,byte[] b){int k=0;while(k<b.Length){int n=s.Read(b,k,b.Length-k);if(n==0)throw new EndOfStreamException();k+=n;}}
-        static void CleanOffice(string src,string dst){using(var input=ZipFile.OpenRead(src))using(var output=ZipFile.Open(dst,ZipArchiveMode.Create)){foreach(var e in input.Entries){if(e.FullName.StartsWith("docProps/",StringComparison.OrdinalIgnoreCase))continue;var n=output.CreateEntry(e.FullName,CompressionLevel.Optimal);if(e.Name!="")using(var a=e.Open())using(var b=n.Open())a.CopyTo(b);}}}
+    }
+
+    internal sealed class MetadataTag
+    {
+        public readonly string Group,Tag,Value;
+        public MetadataTag(string group,string tag,string value){Group=group;Tag=tag;Value=value;}
+        public override string ToString(){return "["+Group+"] "+Tag+"  —  "+Value;}
     }
 }
